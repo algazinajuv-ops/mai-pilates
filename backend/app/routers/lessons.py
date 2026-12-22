@@ -6,19 +6,19 @@ from sqlalchemy import select
 
 from app.common import DB, editable, require
 from app.models import Attendance, Enrollment, Lesson, Semester, Settings, Student
-from app.schemas import Input, Output
+from app.schemas import Identifier, Input, Output
 
 router = APIRouter(tags=["Занятия и посещаемость"])
 
 
 class LessonCreate(Input):
-    semester_id: int = Field(gt=0)
+    semester_id: Identifier
     date: Date
 
 
 class LessonOut(Output):
     id: int
-    semester_id: int
+    semester_id: Identifier
     date: Date
 
 
@@ -27,7 +27,7 @@ class Points(Input):
 
 
 class Change(Input):
-    enrollment_id: int = Field(gt=0)
+    enrollment_id: Identifier
     points: int = Field(ge=0, le=2, strict=True)
 
 
@@ -36,9 +36,9 @@ class Batch(Input):
 
 
 class Mark(Output):
-    lesson_id: int
-    enrollment_id: int
-    semester_id: int
+    lesson_id: Identifier
+    enrollment_id: Identifier
+    semester_id: Identifier
     points: int
 
 
@@ -60,7 +60,7 @@ def create_lesson(data: LessonCreate, db: DB):
 
 
 @router.get("/lessons", response_model=list[LessonOut])
-def lessons(semester_id: int, db: DB):
+def lessons(semester_id: Identifier, db: DB):
     require(db, Semester, semester_id)
     return db.scalars(
         select(Lesson).where(Lesson.semester_id == semester_id).order_by(Lesson.date, Lesson.id)
@@ -68,7 +68,7 @@ def lessons(semester_id: int, db: DB):
 
 
 @router.get("/lessons/{lesson_id}/attendance", response_model=list[Mark])
-def marks(lesson_id: int, db: DB):
+def marks(lesson_id: Identifier, db: DB):
     require(db, Lesson, lesson_id)
     return db.scalars(
         select(Attendance)
@@ -77,7 +77,7 @@ def marks(lesson_id: int, db: DB):
     ).all()
 
 
-def apply_marks(lesson_id: int, changes: list[Change], db: DB):
+def apply_marks(lesson_id: Identifier, changes: list[Change], db: DB):
     lesson = require(db, Lesson, lesson_id)
     editable(db, lesson.semester_id)
     settings = require(db, Settings, lesson.semester_id)
@@ -123,24 +123,24 @@ def apply_marks(lesson_id: int, changes: list[Change], db: DB):
 
 
 @router.put("/lessons/{lesson_id}/attendance", response_model=list[Mark])
-def update_marks(lesson_id: int, data: Batch, db: DB):
+def update_marks(lesson_id: Identifier, data: Batch, db: DB):
     apply_marks(lesson_id, data.marks, db)
     return marks(lesson_id, db)
 
 
 @router.put("/lessons/{lesson_id}/attendance/{enrollment_id}", response_model=Mark)
-def update_mark(lesson_id: int, enrollment_id: int, data: Points, db: DB):
+def update_mark(lesson_id: Identifier, enrollment_id: Identifier, data: Points, db: DB):
     apply_marks(lesson_id, [Change(enrollment_id=enrollment_id, points=data.points)], db)
     return db.get(Attendance, (lesson_id, enrollment_id))
 
 
 @router.delete("/lessons/{lesson_id}/attendance/{enrollment_id}", status_code=204)
-def remove_mark(lesson_id: int, enrollment_id: int, db: DB):
+def remove_mark(lesson_id: Identifier, enrollment_id: Identifier, db: DB):
     apply_marks(lesson_id, [Change(enrollment_id=enrollment_id, points=0)], db)
 
 
 @router.get("/students/{student_id}/attendance")
-def history(student_id: int, db: DB, semester_id: int | None = None) -> list[Visit]:
+def history(student_id: Identifier, db: DB, semester_id: Identifier | None = None) -> list[Visit]:
     require(db, Student, student_id)
     query = (
         select(Attendance, Lesson.date)

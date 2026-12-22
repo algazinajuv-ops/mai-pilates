@@ -7,7 +7,7 @@ from sqlalchemy import func, select, update
 
 from app.common import DB, editable, require
 from app.models import Enrollment, Lesson, Semester, Settings
-from app.schemas import Course, Group, Input, InstituteCode, Output, Patch
+from app.schemas import Course, Group, Identifier, Input, InstituteCode, Output, Patch
 from app.services.groups import promote
 from app.services.roster import place
 
@@ -46,7 +46,7 @@ class SemesterOut(Output):
     state: Literal["open", "finished", "archived"]
     review_state: ReviewState
     is_current: bool
-    source_id: int | None
+    source_id: Identifier | None
 
 
 class Options(Patch):
@@ -57,7 +57,7 @@ class Options(Patch):
 
 
 class SettingsOut(Output):
-    semester_id: int
+    semester_id: Identifier
     first_year: int
     senior: int
     allow_double: bool
@@ -74,14 +74,14 @@ class Questions(Output):
 
 
 class Override(Input):
-    student_id: int = Field(gt=0)
+    student_id: Identifier
     group: Group
     course: Course
     institute: InstituteCode
 
 
 class Transfer(Input):
-    source_id: int = Field(gt=0)
+    source_id: Identifier
     confirm_promotion: bool = Field(False, strict=True)
     overrides: list[Override] = Field(default_factory=list)
 
@@ -93,6 +93,8 @@ class Transferred(Output):
 
 
 def validate_dates(term: Semester):
+    if any(day and day.year < 1900 for day in (term.starts_on, term.ends_on)):
+        raise HTTPException(422, "Проверьте год начала и окончания семестра")
     if term.starts_on and term.ends_on and term.starts_on > term.ends_on:
         raise HTTPException(422, "Семестр заканчивается раньше начала")
 
@@ -115,14 +117,18 @@ def semesters(db: DB):
 
 
 @router.get("/{semester_id}", response_model=SemesterOut)
-def semester(semester_id: int, db: DB):
+def semester(semester_id: Identifier, db: DB):
     return require(db, Semester, semester_id)
 
 
 @router.patch("/{semester_id}", response_model=SemesterOut)
-def edit(semester_id: int, data: SemesterPatch, db: DB):
+def edit(semester_id: Identifier, data: SemesterPatch, db: DB):
     term = editable(db, semester_id)
-    if (data.model_fields_set & {"academic_year", "season"}) and (
+    changed = any(
+        getattr(term, key) != getattr(data, key)
+        for key in data.model_fields_set & {"academic_year", "season"}
+    )
+    if changed and (
         term.source_id or db.scalar(select(Semester.id).where(Semester.source_id == term.id))
     ):
         raise HTTPException(409, "Нельзя менять год или сезон после переноса")
@@ -143,7 +149,7 @@ def edit(semester_id: int, data: SemesterPatch, db: DB):
 
 
 @router.put("/{semester_id}/current", response_model=SemesterOut)
-def current(semester_id: int, db: DB):
+def current(semester_id: Identifier, db: DB):
     term = editable(db, semester_id)
     db.execute(
         update(Semester)
@@ -156,7 +162,7 @@ def current(semester_id: int, db: DB):
 
 
 @router.post("/{semester_id}/finish", response_model=SemesterOut)
-def finish(semester_id: int, db: DB):
+def finish(semester_id: Identifier, db: DB):
     term = editable(db, semester_id)
     term.is_current = False
     term.state = "finished"
@@ -165,7 +171,7 @@ def finish(semester_id: int, db: DB):
 
 
 @router.post("/{semester_id}/archive", response_model=SemesterOut)
-def archive(semester_id: int, db: DB):
+def archive(semester_id: Identifier, db: DB):
     term = require(db, Semester, semester_id)
     if term.state != "finished":
         raise HTTPException(409, "Сначала завершите семестр")
@@ -174,12 +180,12 @@ def archive(semester_id: int, db: DB):
 
 
 @router.get("/{semester_id}/settings", response_model=SettingsOut)
-def settings(semester_id: int, db: DB):
+def settings(semester_id: Identifier, db: DB):
     return require(db, Settings, semester_id)
 
 
 @router.patch("/{semester_id}/settings", response_model=SettingsOut)
-def change_settings(semester_id: int, data: Options, db: DB):
+def change_settings(semester_id: Identifier, data: Options, db: DB):
     editable(db, semester_id)
     config = settings(semester_id, db)
     for field in data.model_fields_set:
@@ -188,18 +194,18 @@ def change_settings(semester_id: int, data: Options, db: DB):
 
 
 @router.get("/{semester_id}/review")
-def questions(semester_id: int, db: DB) -> Questions:
+def questions(semester_id: Identifier, db: DB) -> Questions:
     return Questions(state=semester(semester_id, db).review_state, questions=QUESTIONS)
 
 
 @router.put("/{semester_id}/review")
-def review(semester_id: int, data: Review, db: DB) -> Questions:
+def review(semester_id: Identifier, data: Review, db: DB) -> Questions:
     semester(semester_id, db).review_state = data.state
     return questions(semester_id, db)
 
 
 @router.post("/{semester_id}/transfer")
-def transfer(semester_id: int, data: Transfer, db: DB) -> Transferred:
+def transfer(semester_id: Identifier, data: Transfer, db: DB) -> Transferred:
     target = editable(db, semester_id)
     source = require(db, Semester, data.source_id)
     if target.source_id is not None:

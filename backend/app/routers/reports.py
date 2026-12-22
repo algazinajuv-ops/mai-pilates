@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from app.common import DB, require
 from app.models import Semester, Settings
-from app.schemas import Filters, InstituteCode, Output, Row
+from app.schemas import Filters, Identifier, InstituteCode, Output, Row
 from app.services.reports import warning_start, workbook
 from app.services.roster import records
 
@@ -25,7 +25,7 @@ def today() -> date:
 
 @router.get("/warnings")
 def warnings(
-    semester_id: int,
+    semester_id: Identifier,
     db: DB,
     now: Annotated[date, Depends(today)],
     institute: InstituteCode | None = None,

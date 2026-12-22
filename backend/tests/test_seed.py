@@ -49,6 +49,8 @@ def test_seed(tmp_path, engine, monkeypatch):
     sheet["B4"] = "М80-104БВ перешла в 105"
     book.save(file)
     rows = seed.extract(file)
+    with pytest.raises(ValueError, match="Повтор"):
+        seed.populate(engine, [rows[0], rows[0]])
     with pytest.raises(ValueError):
         seed.populate(engine, rows[:1])
     seed.populate(engine, rows)

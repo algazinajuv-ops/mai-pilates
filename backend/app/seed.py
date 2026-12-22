@@ -66,6 +66,8 @@ def extract(path: Path) -> list[Entry]:
 
 
 def populate(engine: Engine, records: list[Entry]) -> None:
+    if len({(name_key(row.name), group_key(row.group)) for row in records}) != len(records):
+        raise ValueError("Повтор имени и группы")
     if Counter(r.course for r in records) != EXPECTED:
         raise ValueError("Количество записей по курсам не совпадает с контрольными значениями")
     with transaction(engine) as db:

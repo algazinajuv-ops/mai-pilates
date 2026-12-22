@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Status = Literal["active", "inactive", "graduated", "unknown"]
+Identifier = Annotated[int, Field(gt=0, le=2**63 - 1)]
 Result = Literal["passed", "failed"]
 Course = Annotated[int, Field(ge=1, le=9)]
 InstituteCode = Annotated[str, Field(min_length=1, max_length=32, pattern=r"^\S+$")]
@@ -46,7 +47,7 @@ class NameInput(Input):
 
 
 class Placement(Input):
-    semester_id: int = Field(gt=0)
+    semester_id: Identifier
     group: Group
     course: Course | None = None
     institute: InstituteCode | None = None
@@ -57,7 +58,7 @@ class StudentCreate(Placement, NameInput):
 
 
 class EnrollmentCreate(Placement):
-    student_id: int = Field(gt=0)
+    student_id: Identifier
 
 
 class EnrollmentPatch(Patch):
@@ -100,7 +101,7 @@ class Card(Output):
 
 
 class Filters(Input):
-    semester_id: int = Field(gt=0)
+    semester_id: Identifier
     q: str | None = Field(None, max_length=250)
     institute: InstituteCode | None = None
     group: Group | None = None

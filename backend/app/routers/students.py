@@ -10,6 +10,7 @@ from app.schemas import (
     EnrollmentCreate,
     EnrollmentPatch,
     Filters,
+    Identifier,
     NameInput,
     Record,
     ResultInput,
@@ -40,7 +41,7 @@ def save(db: DB, entry: Enrollment) -> Record:
     return records(db, enrollment_id=entry.id)[0]
 
 
-def enroll(db: DB, student_id: int, data: StudentCreate | EnrollmentCreate) -> Record:
+def enroll(db: DB, student_id: Identifier, data: StudentCreate | EnrollmentCreate) -> Record:
     entry = Enrollment(student_id=student_id, semester_id=data.semester_id)
     place(db, entry, data.group, data.course, data.institute)
     return save(db, entry)
@@ -76,7 +77,7 @@ def students(db: DB, filters: Annotated[Filters, Query()]) -> list[Record]:
 
 
 @router.get("/students/{student_id}")
-def card(student_id: int, db: DB) -> Card:
+def card(student_id: Identifier, db: DB) -> Card:
     student = require(db, Student, student_id)
     return Card(
         student_id=student.id,
@@ -86,7 +87,7 @@ def card(student_id: int, db: DB) -> Card:
 
 
 @router.patch("/students/{student_id}")
-def rename(student_id: int, data: NameInput, db: DB) -> Card:
+def rename(student_id: Identifier, data: NameInput, db: DB) -> Card:
     student = require(db, Student, student_id)
     student.full_name = data.full_name
     student.name_key = name_key(data.full_name)
@@ -94,7 +95,7 @@ def rename(student_id: int, data: NameInput, db: DB) -> Card:
 
 
 @router.patch("/enrollments/{enrollment_id}")
-def edit_enrollment(enrollment_id: int, data: EnrollmentPatch, db: DB) -> Record:
+def edit_enrollment(enrollment_id: Identifier, data: EnrollmentPatch, db: DB) -> Record:
     entry = require(db, Enrollment, enrollment_id)
     editable(db, entry.semester_id)
     if data.group is not None:
@@ -109,7 +110,7 @@ def edit_enrollment(enrollment_id: int, data: EnrollmentPatch, db: DB) -> Record
 
 
 @router.put("/enrollments/{enrollment_id}/result")
-def set_result(enrollment_id: int, data: ResultInput, db: DB) -> Record:
+def set_result(enrollment_id: Identifier, data: ResultInput, db: DB) -> Record:
     entry = require(db, Enrollment, enrollment_id)
     editable(db, entry.semester_id)
     existing = db.get(SemesterResult, enrollment_id)

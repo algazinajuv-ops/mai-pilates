@@ -60,6 +60,8 @@ def test_manual_and_validation(client, term):
 
 
 def test_local(client):
+    assert client.get("/students/999999999999999999999").status_code == 422
+    assert client.get("/students?semester_id=999999999999999999999").status_code == 422
     assert client.get("/health").json() == {"status": "ok"}
     assert client.get("/health", headers={"Origin": "https://external.example"}).status_code == 403
     assert client.get("/health", headers={"Host": "external.example"}).status_code == 403

@@ -20,6 +20,10 @@ local/
 *.local
 *.backup
 *.dump
+*.partial
+*.whl
+wheelhouse/
+journal.lock
 
 # Python, сборка и инструменты
 .venv*/

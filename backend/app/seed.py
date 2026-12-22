@@ -11,6 +11,7 @@ from sqlalchemy import Engine, select
 
 from app.config import database_path
 from app.database import make_engine, transaction
+from app.lock import exclusive
 from app.models import Enrollment, Institute, Semester, Settings, Student
 from app.services.groups import group_key, name_key, parse_group
 
@@ -105,11 +106,12 @@ def main():
         if counts != EXPECTED:
             raise ValueError("Не совпадают контрольные количества")
         if not args.check:
-            engine = make_engine(database_path())
-            try:
-                populate(engine, records)
-            finally:
-                engine.dispose()
+            with exclusive(database_path()):
+                engine = make_engine(database_path())
+                try:
+                    populate(engine, records)
+                finally:
+                    engine.dispose()
             print("Список сохранён")
     except (ValueError, KeyError) as error:
         parser.error(str(error))

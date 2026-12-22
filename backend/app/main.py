@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from app.common import DB
 from app.config import database_path
 from app.database import make_engine
+from app.lock import exclusive
 from app.migrations import head
 from app.routers import lessons, reports, semesters, students
 from app.schemas import Error
@@ -31,15 +32,16 @@ def create_app(path: Path | None = None) -> FastAPI:
         target = path or database_path()
         if not target.is_file():
             raise RuntimeError("Сначала выполните alembic upgrade head")
-        engine = make_engine(target)
-        app.state.engine = engine
-        try:
-            with engine.connect() as connection:
-                if connection.scalar(text("select version_num from alembic_version")) != head():
-                    raise RuntimeError("Требуется обновить базу через alembic upgrade head")
-            yield
-        finally:
-            engine.dispose()
+        with exclusive(target):
+            engine = make_engine(target)
+            app.state.engine = engine
+            try:
+                with engine.connect() as connection:
+                    if connection.scalar(text("select version_num from alembic_version")) != head():
+                        raise RuntimeError("Требуется обновить базу через alembic upgrade head")
+                yield
+            finally:
+                engine.dispose()
 
     app = FastAPI(
         title="MAI Pilates Manager",

@@ -1,10 +1,19 @@
+from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.common import require
-from app.models import Attendance, Enrollment, Semester, SemesterResult, Settings, Student
+from app.models import (
+    Attendance,
+    Enrollment,
+    Institute,
+    Semester,
+    SemesterResult,
+    Settings,
+    Student,
+)
 from app.schemas import Filters, Record
-from app.services.groups import group_key, name_key
+from app.services.groups import group_key, name_key, parse_group
 
 
 def records(
@@ -83,3 +92,16 @@ def records(
             )
         )
     return rows
+
+
+def place(db: Session, record: Enrollment, group: str, course: int | None, institute: str | None):
+    info = parse_group(group)
+    if not info and (course is None or not institute):
+        raise HTTPException(422, "Укажите институт и курс вручную")
+    code = institute or info.institute
+    if not db.get(Institute, code):
+        db.add(Institute(code=code))
+        db.flush()
+    record.group = group
+    record.course = course or info.course
+    record.institute = code

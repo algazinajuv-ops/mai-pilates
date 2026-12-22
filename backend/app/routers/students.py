@@ -16,7 +16,7 @@ from app.schemas import (
     StudentCreate,
 )
 from app.services.groups import GroupInfo, group_key, name_key, parse_group
-from app.services.roster import records
+from app.services.roster import place, records
 
 router = APIRouter(tags=["Студентки"])
 
@@ -32,19 +32,6 @@ def group_info(group: str = Query(min_length=1, max_length=80)) -> GroupInfo:
 @router.get("/institutes")
 def institutes(db: DB) -> list[str]:
     return list(db.scalars(select(Institute.code).order_by(Institute.code)))
-
-
-def place(db: DB, record: Enrollment, group: str, course: int | None, institute: str | None):
-    info = parse_group(group)
-    if not info and (course is None or not institute):
-        raise HTTPException(422, "Укажите институт и курс вручную")
-    code = institute or info.institute
-    if not db.get(Institute, code):
-        db.add(Institute(code=code))
-        db.flush()
-    record.group = group
-    record.course = course or info.course
-    record.institute = code
 
 
 def save(db: DB, entry: Enrollment) -> Record:

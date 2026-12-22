@@ -15,7 +15,7 @@ from app.common import DB
 from app.config import database_path
 from app.database import make_engine
 from app.migrations import head
-from app.routers import lessons, semesters, students
+from app.routers import lessons, reports, semesters, students
 from app.schemas import Error
 
 ORIGINS = [f"http://{host}:{port}" for host in ("127.0.0.1", "localhost") for port in (5173, 8000)]
@@ -121,6 +121,7 @@ def create_app(path: Path | None = None) -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(students.router)
+    app.include_router(reports.router)
     app.include_router(semesters.router)
     app.include_router(lessons.router)
     return app
